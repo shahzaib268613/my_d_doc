@@ -1,5 +1,5 @@
 import { useEffect, useId } from 'react'
-import { Button } from '@/shared/components/ui/Button'
+import { ReusableButton } from '@/shared/components/ui/ReusableButton'
 import { cn } from '@/shared/utils/cn'
 
 type Props = {
@@ -64,15 +64,20 @@ export function ConfirmDialog({
           {description}
         </p>
         <div className="mt-6 flex flex-wrap justify-end gap-3">
-          <Button id={cancelId} variant="outline" onClick={onCancel}>
+          <ReusableButton id={cancelId} type="button" variant="outline" onClick={onCancel}>
             {cancelLabel}
-          </Button>
-          <Button
-            className={cn(danger && 'bg-danger text-primary-foreground hover:opacity-90')}
+          </ReusableButton>
+          <ReusableButton
+            type="button"
+            variant={danger ? 'primary' : 'navy'}
+            className={cn(
+              danger &&
+                'bg-danger text-primary-foreground shadow-[var(--shadow-button)] hover:bg-danger/90 hover:shadow-[var(--shadow-button-hover)]',
+            )}
             onClick={onConfirm}
           >
             {confirmLabel}
-          </Button>
+          </ReusableButton>
         </div>
       </div>
     </div>
