@@ -6,6 +6,24 @@ type Options = {
   enabled?: boolean
 }
 
+function mapProfile(data: {
+  fullName: string
+  email: string
+  phone: string
+  contactEmail: string
+  avatarUrl?: string | null
+  role?: string
+}): AdminProfile {
+  return {
+    fullName: data.fullName,
+    email: data.email,
+    phone: data.phone,
+    contactEmail: data.contactEmail,
+    avatarUrl: data.avatarUrl ?? null,
+    role: data.role || 'Admin',
+  }
+}
+
 export function useAdminProfile({ enabled = true }: Options = {}) {
   const [profile, setProfile] = useState<AdminProfile | null>(null)
   const [loading, setLoading] = useState(enabled)
@@ -31,13 +49,7 @@ export function useAdminProfile({ enabled = true }: Options = {}) {
       .getProfile()
       .then((data) => {
         if (!active) return
-        setProfile({
-          fullName: data.fullName,
-          email: data.email,
-          phone: data.phone,
-          contactEmail: data.contactEmail,
-          role: data.role || 'Admin',
-        })
+        setProfile(mapProfile(data))
       })
       .catch((err: unknown) => {
         if (!active) return
@@ -65,14 +77,9 @@ export function useAdminProfile({ enabled = true }: Options = {}) {
         email: next.email,
         phone: next.phone,
         contactEmail: next.contactEmail,
+        avatarUrl: next.avatarUrl,
       })
-      const profile: AdminProfile = {
-        fullName: saved.fullName,
-        email: saved.email,
-        phone: saved.phone,
-        contactEmail: saved.contactEmail,
-        role: saved.role || 'Admin',
-      }
+      const profile = mapProfile(saved)
       setProfile(profile)
       return profile
     } catch (err: unknown) {

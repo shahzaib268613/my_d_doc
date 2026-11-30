@@ -3,5 +3,6 @@ export type AdminProfile = {
   email: string
   phone: string
   contactEmail: string
+  avatarUrl: string | null
   role: string
 }
