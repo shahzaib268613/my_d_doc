@@ -6,7 +6,10 @@ export const axiosInstance = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 30_000,
+  // Cover images travel as base64 data URLs in JSON payloads.
+  timeout: 60_000,
+  maxBodyLength: 12 * 1024 * 1024,
+  maxContentLength: 12 * 1024 * 1024,
 })
 
 export function getApiErrorMessage(error: unknown, fallback = 'Request failed') {
