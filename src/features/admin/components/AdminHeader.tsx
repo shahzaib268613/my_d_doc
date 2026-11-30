@@ -1,17 +1,19 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronDown, LogOut, Menu, Settings, User } from 'lucide-react'
+import { ChevronDown, LogOut, Menu, Settings } from 'lucide-react'
 import { siteConfig } from '@/shared/config/site'
 import { IconButton } from '@/shared/components/ui'
 import { cn } from '@/shared/utils/cn'
 import { getAdminRouteMeta } from '../constants/adminRoutes'
 import { ADMIN_BASE } from '../constants/adminNav'
 import {
+  profileAvatarUrl,
   profileDisplayName,
   profileInitials,
 } from '@/features/admin/profile/profileDisplay'
 import { useAdminProfileModal } from './AdminProfileModalContext'
 import { AdminNotificationsMenu } from './AdminNotificationsMenu'
+import { ProfileAvatar } from './ProfileAvatar'
 
 type Props = {
   pathname: string
@@ -43,6 +45,7 @@ export function AdminHeader({ pathname, onMenuClick, onLogout }: Props) {
   const subtitle = headerSubtitle(pathname, meta.title)
   const displayName = profileDisplayName(profile)
   const initials = profileInitials(profile)
+  const avatarUrl = profileAvatarUrl(profile)
 
   useEffect(() => {
     if (!profileOpen) return
@@ -102,9 +105,12 @@ export function AdminHeader({ pathname, onMenuClick, onLogout }: Props) {
                 setProfileOpenPath((current) => (current === pathname ? null : pathname))
               }
             >
-              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-soft text-[0.6875rem] font-bold text-primary">
-                {initials || <User className="size-3.5" aria-hidden="true" />}
-              </span>
+              <ProfileAvatar
+                src={avatarUrl}
+                initials={initials}
+                alt=""
+                className="size-8 text-[0.6875rem]"
+              />
               <span className="hidden max-w-[7rem] truncate sm:inline">{displayName}</span>
               <ChevronDown
                 className={cn(

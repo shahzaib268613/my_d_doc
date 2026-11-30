@@ -6,6 +6,7 @@ export type AdminProfilePayload = {
   email: string
   phone: string
   contactEmail: string
+  avatarUrl?: string | null
 }
 
 export type AdminProfileResponse = AdminProfile & {

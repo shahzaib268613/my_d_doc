@@ -9,6 +9,7 @@ import {
   Link2,
   List,
   ListOrdered,
+  Trash2,
   Underline,
   Video,
 } from 'lucide-react'
@@ -31,6 +32,12 @@ import {
   BLOG_STATUS_FORM_OPTIONS,
   toFormStatus,
 } from './utils/blogStatusLabels'
+import {
+  COVER_IMAGE_ACCEPT,
+  COVER_IMAGE_HINT,
+  compressCoverImage,
+  getCoverImageValidationError,
+} from './utils/compressCoverImage'
 import { BlogPageHero } from './BlogPageHero'
 
 type FormState = {
@@ -82,10 +89,14 @@ export function BlogFormPage({
   const { activeNames, names: allCategoryNames } = useBlogCategories()
   const contentRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const contentImageInputRef = useRef<HTMLInputElement>(null)
 
   const [form, setForm] = useState<FormState>(emptyForm)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const [coverUploading, setCoverUploading] = useState(false)
+  const [contentImageUploading, setContentImageUploading] = useState(false)
+  const [coverFileName, setCoverFileName] = useState<string | null>(null)
   /** Once the admin edits the slug, title changes must not overwrite it. */
   const [slugManual, setSlugManual] = useState(false)
   const debouncedSlug = useDebounce(form.slug, 400)
@@ -107,6 +118,9 @@ export function BlogFormPage({
       setErrors({})
       setFormError(null)
       setSlugManual(false)
+      setCoverFileName(null)
+      setCoverUploading(false)
+      setContentImageUploading(false)
     }
   }, [isEdit, isModal])
 
@@ -122,6 +136,7 @@ export function BlogFormPage({
       category: blog.category || '',
       status: toFormStatus(blog.status),
     })
+    setCoverFileName(blog.coverImage ? 'Current featured image' : null)
     setSlugManual(true)
   }, [blogQuery.data])
 
@@ -196,6 +211,23 @@ export function BlogFormPage({
     requestAnimationFrame(() => {
       el.focus()
       el.setSelectionRange(start + before.length, start + before.length + selected.length)
+    })
+  }
+
+  function insertAtCursor(snippet: string) {
+    const el = contentRef.current
+    if (!el) {
+      setField('content', `${form.content}${snippet}`)
+      return
+    }
+    const start = el.selectionStart
+    const end = el.selectionEnd
+    const next = form.content.slice(0, start) + snippet + form.content.slice(end)
+    setField('content', next)
+    requestAnimationFrame(() => {
+      el.focus()
+      const cursor = start + snippet.length
+      el.setSelectionRange(cursor, cursor)
     })
   }
 
@@ -280,17 +312,55 @@ export function BlogFormPage({
     }
   }
 
-  async function onPickFile(file: File | undefined) {
+  async function processImageFile(file: File): Promise<string> {
+    const validationError = getCoverImageValidationError(file)
+    if (validationError) {
+      throw new Error(validationError)
+    }
+    return compressCoverImage(file)
+  }
+
+  async function onPickCoverFile(file: File | undefined) {
     if (!file) return
     setFormError(null)
+    setCoverUploading(true)
     try {
-      const { compressCoverImage } = await import('./utils/compressCoverImage')
-      const dataUrl = await compressCoverImage(file)
+      const dataUrl = await processImageFile(file)
       setField('coverImage', dataUrl)
+      setCoverFileName(file.name)
+      toast('Featured image ready', 'success')
     } catch (error) {
       setFormError(
         error instanceof Error ? error.message : 'Could not process image',
       )
+    } finally {
+      setCoverUploading(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  function clearCoverImage() {
+    setField('coverImage', '')
+    setCoverFileName(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  async function onPickContentImage(file: File | undefined) {
+    if (!file) return
+    setFormError(null)
+    setContentImageUploading(true)
+    try {
+      const dataUrl = await processImageFile(file)
+      const alt = file.name.replace(/\.[^.]+$/, '') || 'image'
+      insertAtCursor(`<img src="${dataUrl}" alt="${alt}" />`)
+      toast('Image inserted into content', 'success')
+    } catch (error) {
+      setFormError(
+        error instanceof Error ? error.message : 'Could not process image',
+      )
+    } finally {
+      setContentImageUploading(false)
+      if (contentImageInputRef.current) contentImageInputRef.current.value = ''
     }
   }
 
@@ -422,9 +492,24 @@ export function BlogFormPage({
                   <button type="button" className={toolbarBtn} title="Link" onClick={() => wrapSelection('<a href="">', '</a>')}>
                     <Link2 className="size-4" />
                   </button>
-                  <button type="button" className={toolbarBtn} title="Image" onClick={() => wrapSelection('<img src="" alt="" />', '')}>
+                  <button
+                    type="button"
+                    className={toolbarBtn}
+                    title="Upload image"
+                    disabled={contentImageUploading || coverUploading}
+                    onClick={() => contentImageInputRef.current?.click()}
+                  >
                     <ImageIcon className="size-4" />
                   </button>
+                  <input
+                    ref={contentImageInputRef}
+                    type="file"
+                    accept={COVER_IMAGE_ACCEPT}
+                    className="sr-only"
+                    onChange={(event) =>
+                      void onPickContentImage(event.target.files?.[0])
+                    }
+                  />
                   <button type="button" className={toolbarBtn} title="Video embed" onClick={() => wrapSelection('<iframe src=""></iframe>', '')}>
                     <Video className="size-4" />
                   </button>
@@ -470,38 +555,71 @@ export function BlogFormPage({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept={COVER_IMAGE_ACCEPT}
                   className="sr-only"
-                  onChange={(event) => void onPickFile(event.target.files?.[0])}
+                  onChange={(event) =>
+                    void onPickCoverFile(event.target.files?.[0])
+                  }
                 />
                 <div
                   className={cn(
                     'flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-inverse/25 bg-background px-4 text-center',
                     isModal ? 'py-4' : 'py-6',
+                    coverUploading && 'opacity-70',
                   )}
-                  onDragOver={(event) => event.preventDefault()}
+                  onDragOver={(event) => {
+                    event.preventDefault()
+                    event.dataTransfer.dropEffect = 'copy'
+                  }}
                   onDrop={(event) => {
                     event.preventDefault()
-                    void onPickFile(event.dataTransfer.files?.[0])
+                    if (coverUploading) return
+                    void onPickCoverFile(event.dataTransfer.files?.[0])
                   }}
                 >
                   <CloudUpload className="size-8 text-inverse" aria-hidden="true" />
-                  <p className="text-sm text-muted-foreground">Drag & drop an image here or</p>
+                  <p className="text-sm text-muted-foreground">
+                    {coverUploading
+                      ? 'Processing image…'
+                      : 'Drag & drop an image here or'}
+                  </p>
                   <AdminButton
                     type="button"
                     size="sm"
                     className="mt-1"
+                    disabled={coverUploading || saving}
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    Choose File
+                    {coverUploading ? 'Uploading…' : 'Choose File'}
                   </AdminButton>
+                  <p className="mt-1 max-w-[16rem] text-xs leading-relaxed text-muted-foreground">
+                    {COVER_IMAGE_HINT}
+                  </p>
                 </div>
                 {form.coverImage ? (
-                  <img
-                    src={form.coverImage}
-                    alt=""
-                    className="max-h-40 w-full rounded-xl border border-border object-cover"
-                  />
+                  <div className="space-y-2">
+                    <img
+                      src={form.coverImage}
+                      alt={coverFileName ?? 'Featured image preview'}
+                      className="max-h-40 w-full rounded-xl border border-border object-cover"
+                    />
+                    {coverFileName ? (
+                      <p className="truncate text-xs text-muted-foreground">
+                        {coverFileName}
+                      </p>
+                    ) : null}
+                    <AdminButton
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full"
+                      disabled={coverUploading || saving}
+                      onClick={clearCoverImage}
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                      Remove image
+                    </AdminButton>
+                  </div>
                 ) : null}
               </div>
 

@@ -15,3 +15,10 @@ export function profileDisplayName(profile: Pick<AdminProfile, 'fullName'> | nul
   const fullName = profile?.fullName?.trim()
   return fullName || 'Admin'
 }
+
+export function profileAvatarUrl(
+  profile: Pick<AdminProfile, 'avatarUrl'> | null | undefined,
+) {
+  const url = profile?.avatarUrl?.trim()
+  return url || null
+}

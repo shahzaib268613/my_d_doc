@@ -8,10 +8,12 @@ import { cn } from '@/shared/utils/cn'
 import { adminNavSections, isAdminNavVisible } from '../constants/adminNav'
 import { isNavPathActive, isNavSectionActive } from '../utils/navMatch'
 import {
+  profileAvatarUrl,
   profileDisplayName,
   profileInitials,
 } from '@/features/admin/profile/profileDisplay'
 import { useAdminProfileModal } from './AdminProfileModalContext'
+import { ProfileAvatar } from './ProfileAvatar'
 import { ResponsiveDrawer } from './ResponsiveDrawer'
 import { SidebarMenuItem } from './SidebarMenuItem'
 import { SidebarSubmenu } from './SidebarSubmenu'
@@ -37,6 +39,7 @@ export function AdminSidebar({
   const { profile } = useAdminProfileModal()
   const displayName = profileDisplayName(profile)
   const initials = profileInitials(profile)
+  const avatarUrl = profileAvatarUrl(profile)
 
   const visibleSections = useMemo(
     () =>
@@ -267,12 +270,12 @@ export function AdminSidebar({
             collapsed && 'lg:hidden',
           )}
         >
-          <span
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#e8f1f8] text-sm font-bold text-inverse"
-            aria-hidden="true"
-          >
-            {initials}
-          </span>
+          <ProfileAvatar
+            src={avatarUrl}
+            initials={initials}
+            alt=""
+            className="size-10 bg-[#e8f1f8] text-sm text-inverse"
+          />
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-sm font-bold text-inverse">{displayName}</p>
             <p className="truncate text-[0.6875rem] font-medium text-muted-foreground">

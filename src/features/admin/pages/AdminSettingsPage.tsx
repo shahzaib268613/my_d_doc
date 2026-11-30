@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  Camera,
   Eye,
   EyeOff,
   IdCard,
@@ -21,17 +22,24 @@ import {
   Phone,
   PhoneCall,
   Shield,
+  Trash2,
   User,
 } from 'lucide-react'
 import { AdminButton } from '@/features/admin/components/AdminButton'
-import { ContentContainer } from '@/features/admin/components/ContentContainer'
 import { ErrorState } from '@/features/admin/components/ErrorState'
 import { FormField } from '@/features/admin/components/FormField'
 import { LoadingState } from '@/features/admin/components/LoadingState'
 import { PageHeader } from '@/features/admin/components/PageHeader'
+import { ProfileAvatar } from '@/features/admin/components/ProfileAvatar'
 import { StatusBadge } from '@/features/admin/components/StatusBadge'
 import { useAdminProfileModal } from '@/features/admin/components/AdminProfileModalContext'
 import { getAdminRouteMeta } from '@/features/admin/constants/adminRoutes'
+import {
+  AVATAR_IMAGE_ACCEPT,
+  AVATAR_IMAGE_HINT,
+  compressAvatarImage,
+  getAvatarImageValidationError,
+} from '@/features/admin/profile/compressAvatarImage'
 import { Input } from '@/shared/components/ui'
 import { useToast } from '@/shared/hooks/useToast'
 import { cn } from '@/shared/utils/cn'
@@ -41,6 +49,7 @@ type ProfileForm = {
   email: string
   phone: string
   contactEmail: string
+  avatarUrl: string
 }
 
 type PasswordForm = {
@@ -72,12 +81,19 @@ function digitsOnly(value: string) {
   return value.replace(/\D/g, '')
 }
 
-function toForm(values: ProfileForm): ProfileForm {
+function toForm(values: {
+  fullName: string
+  email: string
+  phone: string
+  contactEmail: string
+  avatarUrl?: string | null
+}): ProfileForm {
   return {
     fullName: values.fullName,
     email: values.email,
     phone: values.phone,
     contactEmail: values.contactEmail,
+    avatarUrl: values.avatarUrl?.trim() || '',
   }
 }
 
@@ -122,7 +138,10 @@ function validateForm(form: ProfileForm): FormErrors {
 }
 
 function isDirty(form: ProfileForm, original: ProfileForm) {
-  return fieldOrder.some((key) => form[key].trim() !== original[key].trim())
+  return (
+    fieldOrder.some((key) => form[key].trim() !== original[key].trim()) ||
+    form.avatarUrl.trim() !== original.avatarUrl.trim()
+  )
 }
 
 function passwordStrength(password: string) {
@@ -202,6 +221,8 @@ export function AdminSettingsPage() {
     confirm: false,
   })
   const [passwordSaving, setPasswordSaving] = useState(false)
+  const [avatarUploading, setAvatarUploading] = useState(false)
+  const [avatarError, setAvatarError] = useState<string | null>(null)
 
   const fullNameId = useId()
   const emailId = useId()
@@ -211,6 +232,7 @@ export function AdminSettingsPage() {
   const newPasswordId = useId()
   const confirmPasswordId = useId()
   const personalSectionRef = useRef<HTMLElement>(null)
+  const avatarInputRef = useRef<HTMLInputElement>(null)
 
   const fieldIds: Record<keyof ProfileForm, string> = {
     fullName: fullNameId,
@@ -227,6 +249,7 @@ export function AdminSettingsPage() {
     setErrors({})
     setTouched({})
     setIsEditing(false)
+    setAvatarError(null)
   }, [profile])
 
   const strength = useMemo(
@@ -297,6 +320,8 @@ export function AdminSettingsPage() {
     setErrors({})
     setTouched({})
     setIsEditing(false)
+    setAvatarError(null)
+    if (avatarInputRef.current) avatarInputRef.current.value = ''
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -319,6 +344,7 @@ export function AdminSettingsPage() {
         email: form.email.trim(),
         phone: form.phone.trim(),
         contactEmail: form.contactEmail.trim(),
+        avatarUrl: form.avatarUrl.trim() || null,
       })
       const next = toForm(saved)
       setForm(next)
@@ -326,6 +352,7 @@ export function AdminSettingsPage() {
       setErrors({})
       setTouched({})
       setIsEditing(false)
+      setAvatarError(null)
       toast('Profile updated successfully', 'success')
     } catch (err) {
       const message =
@@ -342,6 +369,38 @@ export function AdminSettingsPage() {
     window.setTimeout(() => {
       document.getElementById(fullNameId)?.focus()
     }, 180)
+  }
+
+  async function onPickAvatar(file: File | undefined) {
+    if (!file || !isEditing) return
+    setAvatarError(null)
+    const validationError = getAvatarImageValidationError(file)
+    if (validationError) {
+      setAvatarError(validationError)
+      if (avatarInputRef.current) avatarInputRef.current.value = ''
+      return
+    }
+
+    setAvatarUploading(true)
+    try {
+      const dataUrl = await compressAvatarImage(file)
+      setField('avatarUrl', dataUrl)
+      toast('Profile photo ready — save to apply', 'success')
+    } catch (err) {
+      setAvatarError(
+        err instanceof Error ? err.message : 'Could not process image',
+      )
+    } finally {
+      setAvatarUploading(false)
+      if (avatarInputRef.current) avatarInputRef.current.value = ''
+    }
+  }
+
+  function clearAvatar() {
+    if (!isEditing) return
+    setField('avatarUrl', '')
+    setAvatarError(null)
+    if (avatarInputRef.current) avatarInputRef.current.value = ''
   }
 
   function validatePasswordForm(values: PasswordForm): PasswordErrors {
@@ -391,7 +450,7 @@ export function AdminSettingsPage() {
     .join('')
 
   return (
-    <ContentContainer narrow className="min-w-0">
+    <div className="min-w-0 w-full space-y-5 sm:space-y-6">
       <PageHeader
         title="Settings"
         description="Manage your account credentials, contact info, and security preferences."
@@ -399,14 +458,27 @@ export function AdminSettingsPage() {
       />
 
       <div className="space-y-5 sm:space-y-6">
-        <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm transition-shadow hover:shadow-md sm:p-6 lg:p-8">
+        <section className="w-full rounded-2xl border border-border bg-surface p-5 shadow-sm transition-shadow hover:shadow-md sm:p-6 lg:p-8">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-4 sm:gap-5">
-              <div
-                className="inline-flex size-16 shrink-0 items-center justify-center rounded-full bg-soft text-lg font-bold text-primary shadow-inner ring-1 ring-border"
-                aria-hidden="true"
-              >
-                {initials || <User className="size-6" />}
+              <div className="relative shrink-0">
+                <ProfileAvatar
+                  src={form.avatarUrl || null}
+                  initials={initials}
+                  alt={form.fullName || 'Profile photo'}
+                  className="size-16 text-lg shadow-inner"
+                />
+                {isEditing ? (
+                  <button
+                    type="button"
+                    className="absolute -bottom-1 -right-1 inline-flex size-8 items-center justify-center rounded-full border border-border bg-surface text-primary shadow-sm transition-colors hover:bg-soft disabled:opacity-60"
+                    aria-label="Upload profile photo"
+                    disabled={avatarUploading || saving}
+                    onClick={() => avatarInputRef.current?.click()}
+                  >
+                    <Camera className="size-3.5" aria-hidden="true" />
+                  </button>
+                ) : null}
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -416,6 +488,46 @@ export function AdminSettingsPage() {
                   <StatusBadge label={profile.role} tone="info" />
                 </div>
                 <p className="mt-1.5 truncate text-sm text-muted-foreground">{form.email}</p>
+                {isEditing ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept={AVATAR_IMAGE_ACCEPT}
+                      className="sr-only"
+                      onChange={(event) =>
+                        void onPickAvatar(event.target.files?.[0])
+                      }
+                    />
+                    <AdminButton
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={avatarUploading || saving}
+                      onClick={() => avatarInputRef.current?.click()}
+                    >
+                      <Camera className="size-3.5" aria-hidden="true" />
+                      {avatarUploading ? 'Uploading…' : 'Change photo'}
+                    </AdminButton>
+                    {form.avatarUrl ? (
+                      <AdminButton
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={avatarUploading || saving}
+                        onClick={clearAvatar}
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                        Remove
+                      </AdminButton>
+                    ) : null}
+                  </div>
+                ) : null}
+                {avatarError ? (
+                  <p className="mt-1.5 text-xs font-medium text-danger">{avatarError}</p>
+                ) : isEditing ? (
+                  <p className="mt-1.5 text-xs text-muted-foreground">{AVATAR_IMAGE_HINT}</p>
+                ) : null}
               </div>
             </div>
 
@@ -432,10 +544,10 @@ export function AdminSettingsPage() {
           </div>
         </section>
 
-        <form className="space-y-5 sm:space-y-6" onSubmit={handleSubmit} noValidate>
+        <form className="w-full space-y-5 sm:space-y-6" onSubmit={handleSubmit} noValidate>
           <section
             ref={personalSectionRef}
-            className="scroll-mt-24 rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6 lg:p-8"
+            className="w-full scroll-mt-24 rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6 lg:p-8"
           >
             <SectionTitle
               icon={<IdCard className="size-5" aria-hidden="true" />}
@@ -480,7 +592,7 @@ export function AdminSettingsPage() {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6 lg:p-8">
+          <section className="w-full rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6 lg:p-8">
             <SectionTitle
               icon={<PhoneCall className="size-5" aria-hidden="true" />}
               title="Contact Information"
@@ -552,7 +664,7 @@ export function AdminSettingsPage() {
         </form>
 
         <form
-          className="rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6 lg:p-8"
+          className="w-full rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6 lg:p-8"
           onSubmit={handlePasswordUpdate}
           noValidate
         >
@@ -561,7 +673,7 @@ export function AdminSettingsPage() {
             title="Password & Security"
           />
 
-          <div className="max-w-xl space-y-5">
+          <div className="grid gap-5 sm:grid-cols-2 sm:gap-6">
             <FormField
               id={currentPasswordId}
               label="Current Password"
@@ -716,7 +828,7 @@ export function AdminSettingsPage() {
               />
             </FormField>
 
-            <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 pt-2 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
               <AdminButton type="submit" className="w-full sm:w-auto" disabled={passwordSaving}>
                 <Lock className="size-3.5" aria-hidden="true" />
                 {passwordSaving ? 'Updating…' : 'Update Password'}
@@ -735,6 +847,6 @@ export function AdminSettingsPage() {
           </span>
         </div>
       </div>
-    </ContentContainer>
+    </div>
   )
 }
