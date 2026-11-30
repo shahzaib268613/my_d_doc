@@ -58,9 +58,12 @@ type PasswordForm = {
   confirmPassword: string
 }
 
-type FormErrors = Partial<Record<keyof ProfileForm, string>>
+const fieldOrder = ['fullName', 'email', 'phone', 'contactEmail'] as const
+type ProfileTextField = (typeof fieldOrder)[number]
+
+type FormErrors = Partial<Record<ProfileTextField, string>>
 type PasswordErrors = Partial<Record<keyof PasswordForm, string>>
-type TouchedFields = Partial<Record<keyof ProfileForm, boolean>>
+type TouchedFields = Partial<Record<ProfileTextField, boolean>>
 
 const EMAIL_PATTERN =
   /^(?=.{3,254}$)[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/
@@ -68,8 +71,6 @@ const EMAIL_PATTERN =
 const NAME_PATTERN = /^[A-Za-z][A-Za-z\s'.-]{1,79}$/
 const PHONE_DIGITS_MIN = 10
 const PHONE_DIGITS_MAX = 15
-
-const fieldOrder: Array<keyof ProfileForm> = ['fullName', 'email', 'phone', 'contactEmail']
 
 const emptyPassword: PasswordForm = {
   currentPassword: '',
@@ -97,7 +98,7 @@ function toForm(values: {
   }
 }
 
-function validateField(key: keyof ProfileForm, form: ProfileForm): string | undefined {
+function validateField(key: ProfileTextField, form: ProfileForm): string | undefined {
   const value = form[key].trim()
 
   switch (key) {
@@ -122,8 +123,6 @@ function validateField(key: keyof ProfileForm, form: ProfileForm): string | unde
     case 'contactEmail':
       if (!value) return 'Contact email is required'
       if (!EMAIL_PATTERN.test(value)) return 'Enter a valid contact email'
-      return undefined
-    default:
       return undefined
   }
 }
@@ -234,7 +233,7 @@ export function AdminSettingsPage() {
   const personalSectionRef = useRef<HTMLElement>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
 
-  const fieldIds: Record<keyof ProfileForm, string> = {
+  const fieldIds: Record<ProfileTextField, string> = {
     fullName: fullNameId,
     email: emailId,
     phone: phoneId,
@@ -284,18 +283,21 @@ export function AdminSettingsPage() {
     const nextForm = { ...form!, [key]: value }
     setForm(nextForm)
 
-    if (touched[key] || errors[key]) {
-      const fieldError = validateField(key, nextForm)
+    if (key === 'avatarUrl') return
+
+    const textKey = key as ProfileTextField
+    if (touched[textKey] || errors[textKey]) {
+      const fieldError = validateField(textKey, nextForm)
       setErrors((current) => {
         const next = { ...current }
-        if (fieldError) next[key] = fieldError
-        else delete next[key]
+        if (fieldError) next[textKey] = fieldError
+        else delete next[textKey]
         return next
       })
     }
   }
 
-  function handleBlur(key: keyof ProfileForm) {
+  function handleBlur(key: ProfileTextField) {
     return (_event: FocusEvent<HTMLInputElement>) => {
       setTouched((current) => ({ ...current, [key]: true }))
       const fieldError = validateField(key, form!)
